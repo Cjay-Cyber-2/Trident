@@ -2,7 +2,7 @@
 import Base from '../../../layouts/Base.astro';
 import ErrorState from '../../../components/ErrorState.astro';
 import { isValidContractId } from '../../../lib/contracts';
-import { listEvents, ApiError, API_TIMEOUT } from '../../../lib/api';
+import { listEvents, ApiError, API_TIMEOUT, fetchIndexerStatus } from '../../../lib/api';
 import { probeContractOnChain } from '../../../lib/soroban';
 import { truncate, relativeTime, stellarExpertBase, tryFormatJson } from '../../../lib/format';
 import {
@@ -60,12 +60,22 @@ if (!isValidContractId(address)) {
     // live) from "not indexed yet" (emitting on-chain, Trident hasn't caught
     // up) via a best-effort Soroban RPC probe. Only probe unbrowsed contracts.
     if (events.length === 0 && !cursor && !filtered) {
-      const probe = await probeContractOnChain(network, address);
+      const [probe, indexerStatus] = await Promise.all([
+        probeContractOnChain(network, address),
+        fetchIndexerStatus(undefined, Astro.url.origin),
+      ]);
       if (probe.status === 'has_events') {
+        const currentLedger = probe.latestLedger;
+        const lastIndexedLedger = indexerStatus?.lastIndexedLedger;
+        const ledgersBehind =
+          typeof currentLedger === 'number' && typeof lastIndexedLedger === 'number'
+            ? Math.max(0, currentLedger - lastIndexedLedger)
+            : undefined;
         errorState = getErrorState(ErrorType.INDEXER_BEHIND, {
           address,
-          currentLedger: 'checking',
-          lastIndexedLedger: 'unknown',
+          currentLedger,
+          lastIndexedLedger,
+          ledgersBehind,
         });
       } else {
         errorState = {
@@ -470,9 +480,27 @@ function filterUrl(overrides: Record<string, string>): string {
         } else {
           loadMoreLink.remove();
         }
-      } catch {
+      } catch (err) {
         loadMoreLink.textContent = 'Load more';
         loadMoreLink.removeAttribute('disabled');
+        let errDiv = document.getElementById('load-more-error');
+        if (!errDiv) {
+          errDiv = document.createElement('div');
+          errDiv.id = 'load-more-error';
+          errDiv.setAttribute('role', 'alert');
+          errDiv.className = 'mt-4 p-4 rounded-lg bg-red-950/40 border border-red-900/50 text-red-300 text-sm flex items-center justify-between gap-4';
+          loadMoreLink.parentNode?.insertBefore(errDiv, loadMoreLink.nextSibling);
+        }
+        const message = err instanceof Error ? err.message : 'Couldn\'t load more events';
+        const isRateLimited = message.includes('rate limiting') || message.includes('429');
+        const displayMsg = isRateLimited
+          ? "You're going too fast; try again in a moment."
+          : `Couldn't load more events — ${message}`;
+        errDiv.innerHTML = `
+          <span>${displayMsg}</span>
+          <button type="button" class="px-3 py-1.5 rounded bg-red-900/60 hover:bg-red-800 text-white text-xs font-medium transition-colors shrink-0" onclick="this.parentElement.remove(); document.querySelector('[data-load-more]')?.click();">
+            Retry
+          </button>`;
       }
     });
   }

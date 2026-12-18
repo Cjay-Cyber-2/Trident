@@ -165,3 +165,104 @@ export async function getIndexerStats(network: Network = "testnet"): Promise<Ind
   if (!res.ok) throw new Error(`API ${res.status}`);
   return (await res.json()) as IndexerStats;
 }
+
+/** Timeout for the explorer's same-origin status proxy. */
+const INDEXER_STATUS_TIMEOUT_MS = 3000;
+const INDEXER_STATUS_PATH = "/api/status.json";
+
+function statusUrl(origin?: string): string {
+  if (!origin) return INDEXER_STATUS_PATH;
+  return new URL(INDEXER_STATUS_PATH, origin).toString();
+}
+
+function toLedgerNumber(value: unknown): number | undefined {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    const ledger = Math.trunc(value);
+    return ledger >= 0 && Number.isSafeInteger(ledger) ? ledger : undefined;
+  }
+  if (typeof value === "string" && /^\d+$/.test(value.trim())) {
+    const ledger = Number(value.trim());
+    return Number.isSafeInteger(ledger) ? ledger : undefined;
+  }
+  return undefined;
+}
+
+const LAST_INDEXED_LEDGER_KEYS = new Set([
+  "lastindexedledger",
+  "lastledgerindexed",
+  "latestindexedledger",
+  "latestledgerindexed",
+  "indexedledger",
+  "lastledger",
+  "cursorledger",
+  "ledgercursor",
+  "cursor",
+]);
+
+function normalizeLedgerKey(key: string): string {
+  return key.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+function findLastIndexedLedger(value: unknown, depth = 0): number | undefined {
+  if (!value || typeof value !== "object" || depth > 3) return undefined;
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = findLastIndexedLedger(item, depth + 1);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  }
+
+  const record = value as Record<string, unknown>;
+  for (const [key, entry] of Object.entries(record)) {
+    if (!LAST_INDEXED_LEDGER_KEYS.has(normalizeLedgerKey(key))) continue;
+    const ledger = toLedgerNumber(entry);
+    if (ledger !== undefined) return ledger;
+  }
+
+  for (const entry of Object.values(record)) {
+    if (entry && typeof entry === "object") {
+      const found = findLastIndexedLedger(entry, depth + 1);
+      if (found !== undefined) return found;
+    }
+  }
+
+  return undefined;
+}
+
+/**
+ * Fetch the last indexed ledger from the explorer's same-origin status proxy,
+ * which proxies `/v1/stats/indexer`. Returns `null` when the status endpoint
+ * is unavailable, times out, returns an unexpected payload, or does not carry
+ * a ledger number. Never throws.
+ */
+export async function fetchIndexerStatus(
+  signal?: AbortSignal,
+  origin?: string,
+): Promise<{ lastIndexedLedger?: number } | null> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), INDEXER_STATUS_TIMEOUT_MS);
+  const onExternalAbort = () => controller.abort();
+
+  if (signal) {
+    if (signal.aborted) controller.abort();
+    else signal.addEventListener("abort", onExternalAbort, { once: true });
+  }
+
+  try {
+    const res = await fetch(statusUrl(origin), {
+      signal: controller.signal,
+      headers: { Accept: "application/json" },
+    });
+    if (!res.ok) return null;
+
+    const payload: unknown = await res.json();
+    const lastIndexedLedger = findLastIndexedLedger(payload);
+    return lastIndexedLedger === undefined ? null : { lastIndexedLedger };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+    if (signal) signal.removeEventListener("abort", onExternalAbort);
+  }
+}
