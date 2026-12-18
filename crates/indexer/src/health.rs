@@ -63,13 +63,21 @@ async fn handle_conn(
         }
     }
 
-    let path = first_line
+    let mut query_params = std::collections::HashMap::new();
+    let path_and_query = first_line
         .split_whitespace()
         .nth(1)
-        .unwrap_or("/")
-        .split('?')
-        .next()
         .unwrap_or("/");
+    let mut parts = path_and_query.split('?');
+    let path = parts.next().unwrap_or("/");
+    if let Some(query) = parts.next() {
+        for pair in query.split('&') {
+            let mut kv = pair.split('=');
+            if let (Some(k), Some(v)) = (kv.next(), kv.next()) {
+                query_params.insert(k.to_string(), v.to_string());
+            }
+        }
+    }
 
     let (code, phrase, content_type, body): (u16, &str, &str, String) = match path {
         "/healthz" => (200, "OK", "text/plain", "ok\n".into()),
@@ -77,10 +85,16 @@ async fn handle_conn(
             let (code, phrase, body) = readyz(&db, &redis_url).await;
             (code, phrase, "text/plain", body)
         }
-        // Admin endpoint: return recent dead-lettered (parse error) events
-        // for operational inspection (issue #414).
         "/admin/dead-letter" => {
-            let (code, phrase, body) = dead_letter_summary(&db, &network).await;
+            let limit = query_params
+                .get("limit")
+                .and_then(|s| s.parse::<i64>().ok())
+                .unwrap_or(20);
+            let offset = query_params
+                .get("offset")
+                .and_then(|s| s.parse::<i64>().ok())
+                .unwrap_or(0);
+            let (code, phrase, body) = dead_letter_summary(&db, &network, limit, offset).await;
             (code, phrase, "application/json", body)
         }
         _ => (404, "Not Found", "text/plain", "not found\n".into()),
@@ -132,12 +146,12 @@ async fn check_redis(redis_url: &str) -> bool {
     }
 }
 
-/// Return the 20 most recent dead-lettered events as a JSON array.
+/// Return recent dead-lettered events as a JSON array with pagination support.
 ///
 /// Generic over the executor (rather than `&PgPool`) so tests can drive it
 /// against a transaction they always roll back, instead of mutating the
 /// shared test database directly.
-async fn dead_letter_summary<'e, E>(db: E, network: &str) -> (u16, &'static str, String)
+async fn dead_letter_summary<'e, E>(db: E, network: &str, limit: i64, offset: i64) -> (u16, &'static str, String)
 where
     E: sqlx::PgExecutor<'e>,
 {
@@ -146,9 +160,11 @@ where
            FROM parse_errors
            WHERE network = $1
            ORDER BY occurred_at DESC
-           LIMIT 20"#,
+           LIMIT $2 OFFSET $3"#,
     )
     .bind(network)
+    .bind(limit)
+    .bind(offset)
     .fetch_all(db)
     .await
     {
@@ -221,7 +237,7 @@ mod tests {
         .await
         .expect("seed parse_errors row");
 
-        let (code, phrase, body) = dead_letter_summary(&pool, "testnet").await;
+        let (code, phrase, body) = dead_letter_summary(&pool, "testnet", 20, 0).await;
 
         assert_eq!(
             code, 200,
@@ -277,7 +293,7 @@ mod tests {
             .await
             .expect("cleanup failed");
 
-        let (code, _, body) = dead_letter_summary(&mut *tx, "testnet").await;
+        let (code, _, body) = dead_letter_summary(&mut *tx, "testnet", 20, 0).await;
 
         assert_eq!(code, 200);
         assert_eq!(body, "[]");

@@ -29,6 +29,52 @@ export interface ErrorState {
   retryable: boolean;
 }
 
+/**
+ * Context fields understood by getErrorState. Every field is optional and is
+ * ignored by the error types that do not use it.
+ */
+export interface ErrorContext extends Record<string, any> {
+  currentLedger?: string | number;
+  lastIndexedLedger?: string | number;
+  /** How many ledgers the indexer is behind the chain tip. */
+  ledgersBehind?: number;
+}
+
+/** Stellar's average ledger close time, in seconds. */
+const LEDGER_CLOSE_SECONDS = 5;
+
+function hasValue(value: unknown): boolean {
+  return value !== undefined && value !== null && value !== '';
+}
+
+/**
+ * Build the INDEXER_BEHIND detail line from whatever real numbers are known.
+ * Missing parts are omitted rather than replaced with placeholder words, and
+ * an empty result returns undefined so the panel renders no detail line.
+ */
+function indexerBehindDetails(ctx: Record<string, any>): string | undefined {
+  const parts: string[] = [];
+
+  if (hasValue(ctx.lastIndexedLedger)) {
+    parts.push(`Last indexed: ${ctx.lastIndexedLedger}`);
+  }
+  if (hasValue(ctx.currentLedger)) {
+    parts.push(`Current ledger: ${ctx.currentLedger}`);
+  }
+
+  const ledgersBehind = ctx.ledgersBehind;
+  if (typeof ledgersBehind === 'number' && Number.isFinite(ledgersBehind) && ledgersBehind > 0) {
+    const minutes = Math.max(
+      1,
+      Math.ceil((ledgersBehind * LEDGER_CLOSE_SECONDS) / 60),
+    );
+    parts.push(`about ${minutes} minutes behind`);
+  }
+
+  if (parts.length === 0) return undefined;
+  return `${parts.join('. ')}.`;
+}
+
 export function getErrorState(type: ErrorType, context?: Record<string, any>): ErrorState {
   const ctx = context || {};
 
@@ -107,7 +153,7 @@ export function getErrorState(type: ErrorType, context?: Record<string, any>): E
         title: 'Indexer is catching up',
         message:
           'The indexer is currently behind. Results may be incomplete or delayed.',
-        details: `Last indexed: ${ctx.lastIndexedLedger || 'unknown'}. Current ledger: ${ctx.currentLedger || 'unknown'}.`,
+        details: indexerBehindDetails(ctx),
         actionText: 'Refresh in a moment',
         retryable: true,
       };

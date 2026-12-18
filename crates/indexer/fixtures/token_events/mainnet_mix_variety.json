@@ -1,0 +1,36 @@
+[
+  {
+    "name": "mainnet_sac_transfer",
+    "asset_code": "USDC",
+    "asset_issuer": "GAIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCF6M",
+    "topics": [
+      "AAAADwAAAAh0cmFuc2Zlcg==",
+      "AAAAEgAAAAAAAAAAERERERERERERERERERERERERERERERERERERERERERE=",
+      "AAAAEgAAAAAAAAAAIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI="
+    ],
+    "data": "AAAACgAAAAAAAAAAAAAAAEmWAtI=",
+    "expected": {
+      "event_type": "transfer",
+      "from": "GAIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCF6M",
+      "to": "GARCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCFRVX",
+      "amount": "1234567890"
+    }
+  },
+  {
+    "name": "mainnet_nft_mint",
+    "topics": [
+      "AAAADwAAAARtaW50",
+      "AAAAEgAAAAAAAAAAMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzM=",
+      "AAAAEgAAAAAAAAAAIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI=",
+      "AAAAAAABAAAAAQ=="
+    ],
+    "data": "AAAABAAAABRodHRwczovL2V4YW1wbGUuY29tL3Rva2VuLzE=",
+    "expected_nft": {
+      "event_type": "mint",
+      "admin": "GAZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTHCM6",
+      "to": "GARCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCFRVX",
+      "token_id": 1,
+      "uri": "https://example.com/token/1"
+    }
+  }
+]

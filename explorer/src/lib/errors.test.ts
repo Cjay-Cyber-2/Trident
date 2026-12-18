@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pageStatusForUpstream, setErrorResponse } from './errors';
+import { ErrorType, getErrorState, pageStatusForUpstream, setErrorResponse } from './errors';
 
 function response() {
   return { status: 200, headers: new Headers() };
@@ -52,5 +52,72 @@ describe('setErrorResponse', () => {
     const res = response();
     expect(res.status).toBe(200);
     expect(res.headers.has('Cache-Control')).toBe(false);
+  });
+});
+
+describe('getErrorState(INDEXER_BEHIND)', () => {
+  it('shows both ledger numbers and an estimated delay with full context', () => {
+    const state = getErrorState(ErrorType.INDEXER_BEHIND, {
+      address: 'CABC',
+      currentLedger: 5000,
+      lastIndexedLedger: 4000,
+      ledgersBehind: 1000,
+    });
+
+    expect(state.title).toBe('Indexer is catching up');
+    expect(state.message).toBe(
+      'The indexer is currently behind. Results may be incomplete or delayed.',
+    );
+    expect(state.actionText).toBe('Refresh in a moment');
+    expect(state.retryable).toBe(true);
+    expect(state.details).toContain('Last indexed: 4000');
+    expect(state.details).toContain('Current ledger: 5000');
+    expect(state.details).toContain('about 84 minutes behind');
+  });
+
+  it('omits the last indexed ledger when only the current ledger is known', () => {
+    const state = getErrorState(ErrorType.INDEXER_BEHIND, {
+      currentLedger: 5000,
+    });
+
+    expect(state.title).toBe('Indexer is catching up');
+    expect(state.message).toBe(
+      'The indexer is currently behind. Results may be incomplete or delayed.',
+    );
+    expect(state.actionText).toBe('Refresh in a moment');
+    expect(state.retryable).toBe(true);
+    expect(state.details).toBe('Current ledger: 5000.');
+    expect(state.details).not.toContain('Last indexed');
+    expect(state.details).not.toMatch(/unknown|checking/i);
+  });
+
+  it('omits the current ledger when only the last indexed ledger is known', () => {
+    const state = getErrorState(ErrorType.INDEXER_BEHIND, {
+      lastIndexedLedger: 4000,
+    });
+
+    expect(state.details).toBe('Last indexed: 4000.');
+    expect(state.details).not.toContain('Current ledger');
+    expect(state.details).not.toMatch(/unknown|checking/i);
+  });
+
+  it('renders no placeholder words with empty context', () => {
+    const state = getErrorState(ErrorType.INDEXER_BEHIND, {});
+
+    expect(state.title).toBe('Indexer is catching up');
+    expect(state.retryable).toBe(true);
+    expect(state.details).toBeUndefined();
+    expect(`${state.details ?? ''}`).not.toMatch(/unknown|checking/i);
+  });
+
+  it('omits the delay estimate when the indexer is not behind', () => {
+    const state = getErrorState(ErrorType.INDEXER_BEHIND, {
+      currentLedger: 5000,
+      lastIndexedLedger: 5000,
+      ledgersBehind: 0,
+    });
+
+    expect(state.details).toBe('Last indexed: 5000. Current ledger: 5000.');
+    expect(state.details).not.toContain('minutes behind');
   });
 });
