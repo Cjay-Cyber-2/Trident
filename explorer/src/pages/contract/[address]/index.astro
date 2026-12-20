@@ -2,7 +2,7 @@
 import Base from '../../../layouts/Base.astro';
 import ErrorState from '../../../components/ErrorState.astro';
 import { isValidContractId } from '../../../lib/contracts';
-import { listEvents, ApiError, API_TIMEOUT } from '../../../lib/api';
+import { listEvents, getIndexerStats, ApiError, API_TIMEOUT } from '../../../lib/api';
 import { probeContractOnChain } from '../../../lib/soroban';
 import { truncate, relativeTime, stellarExpertBase, tryFormatJson } from '../../../lib/format';
 import {
@@ -60,12 +60,15 @@ if (!isValidContractId(address)) {
     // live) from "not indexed yet" (emitting on-chain, Trident hasn't caught
     // up) via a best-effort Soroban RPC probe. Only probe unbrowsed contracts.
     if (events.length === 0 && !cursor && !filtered) {
-      const probe = await probeContractOnChain(network, address);
+      const [probe, stats] = await Promise.all([
+        probeContractOnChain(network, address),
+        getIndexerStats(network).catch(() => null),
+      ]);
       if (probe.status === 'has_events') {
         errorState = getErrorState(ErrorType.INDEXER_BEHIND, {
           address,
-          currentLedger: 'checking',
-          lastIndexedLedger: 'unknown',
+          currentLedger: probe.latestLedger ?? stats?.current_ledger,
+          lastIndexedLedger: stats?.last_indexed_ledger,
         });
       } else {
         errorState = {
@@ -470,9 +473,33 @@ function filterUrl(overrides: Record<string, string>): string {
         } else {
           loadMoreLink.remove();
         }
-      } catch {
+      } catch (err: any) {
         loadMoreLink.textContent = 'Load more';
         loadMoreLink.removeAttribute('disabled');
+
+        let errorMsg = "Couldn't load more events — Retry";
+        const retryAfter = err?.headers?.get?.('retry-after') || err?.retryAfter;
+        if (err?.status === 429 || retryAfter) {
+          const secs = retryAfter ? ` in ${retryAfter} seconds` : "";
+          errorMsg = `You're going too fast; try again${secs}.`;
+        }
+
+        let alertContainer = document.getElementById('load-more-error');
+        if (!alertContainer) {
+          alertContainer = document.createElement('div');
+          alertContainer.id = 'load-more-error';
+          alertContainer.className = 'mt-3 text-sm text-red-400 flex items-center gap-3';
+          alertContainer.setAttribute('role', 'alert');
+          loadMoreLink.parentNode?.insertBefore(alertContainer, loadMoreLink.nextSibling);
+        }
+        alertContainer.innerHTML = `<span>${errorMsg}</span><button type="button" id="load-more-retry" class="px-3 py-1 rounded bg-gray-800 hover:bg-gray-700 text-gray-200 text-xs font-medium">Retry</button>`;
+        const retryBtn = document.getElementById('load-more-retry');
+        if (retryBtn) {
+          retryBtn.onclick = () => {
+            alertContainer?.remove();
+            loadMoreLink.click();
+          };
+        }
       }
     });
   }

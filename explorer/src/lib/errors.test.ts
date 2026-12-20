@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pageStatusForUpstream, setErrorResponse } from './errors';
+import { ErrorType, getErrorState, pageStatusForUpstream, setErrorResponse } from './errors';
 
 function response() {
   return { status: 200, headers: new Headers() };
@@ -52,5 +52,35 @@ describe('setErrorResponse', () => {
     const res = response();
     expect(res.status).toBe(200);
     expect(res.headers.has('Cache-Control')).toBe(false);
+  });
+});
+
+describe('getErrorState INDEXER_BEHIND', () => {
+  it('handles full context with ledgers and delay estimation', () => {
+    const state = getErrorState(ErrorType.INDEXER_BEHIND, {
+      lastIndexedLedger: 1000,
+      currentLedger: 1012,
+    });
+    expect(state.title).toBe('Indexer is catching up');
+    expect(state.details).toBe('Last indexed: 1000. Current ledger: 1012. About 1m behind.');
+  });
+
+  it('handles partial context with only lastIndexedLedger', () => {
+    const state = getErrorState(ErrorType.INDEXER_BEHIND, {
+      lastIndexedLedger: 1000,
+    });
+    expect(state.details).toBe('Last indexed: 1000.');
+  });
+
+  it('handles partial context with only currentLedger', () => {
+    const state = getErrorState(ErrorType.INDEXER_BEHIND, {
+      currentLedger: 1012,
+    });
+    expect(state.details).toBe('Current ledger: 1012.');
+  });
+
+  it('handles empty context without placeholder words', () => {
+    const state = getErrorState(ErrorType.INDEXER_BEHIND, {});
+    expect(state.details).toBeUndefined();
   });
 });

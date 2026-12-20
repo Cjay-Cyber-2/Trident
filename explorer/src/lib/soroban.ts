@@ -17,10 +17,10 @@ const PROBE_LEDGER_WINDOW = 1000;
 const CACHE_TTL_MS = 60_000;
 
 export type OnChainProbeResult =
-  | { status: 'has_events' }
-  | { status: 'no_events' }
-  | { status: 'invalid_contract' }
-  | { status: 'inconclusive' };
+  | { status: 'has_events'; latestLedger?: number }
+  | { status: 'no_events'; latestLedger?: number }
+  | { status: 'invalid_contract'; latestLedger?: number }
+  | { status: 'inconclusive'; latestLedger?: number };
 
 interface ProbeCacheEntry {
   result: OnChainProbeResult;
@@ -81,9 +81,11 @@ async function runProbe(network: Network, contractId: string): Promise<OnChainPr
     });
 
     if (Array.isArray(result?.events)) {
-      return result.events.length > 0 ? { status: 'has_events' } : { status: 'no_events' };
+      return result.events.length > 0
+        ? { status: 'has_events', latestLedger: seq }
+        : { status: 'no_events', latestLedger: seq };
     }
-    return { status: 'inconclusive' };
+    return { status: 'inconclusive', latestLedger: seq };
   } catch (err) {
     const rpcCode = (err as RpcError)?.rpcCode;
     const message = err instanceof Error ? err.message : '';

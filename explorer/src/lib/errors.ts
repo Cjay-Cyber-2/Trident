@@ -101,16 +101,41 @@ export function getErrorState(type: ErrorType, context?: Record<string, any>): E
         retryable: false,
       };
 
-    case ErrorType.INDEXER_BEHIND:
+    case ErrorType.INDEXER_BEHIND: {
+      const parts: string[] = [];
+      if (ctx.lastIndexedLedger !== undefined && ctx.lastIndexedLedger !== null) {
+        parts.push(`Last indexed: ${ctx.lastIndexedLedger}`);
+      }
+      if (ctx.currentLedger !== undefined && ctx.currentLedger !== null) {
+        parts.push(`Current ledger: ${ctx.currentLedger}`);
+      }
+      if (
+        ctx.lastIndexedLedger !== undefined &&
+        ctx.lastIndexedLedger !== null &&
+        ctx.currentLedger !== undefined &&
+        ctx.currentLedger !== null &&
+        typeof ctx.lastIndexedLedger === 'number' &&
+        typeof ctx.currentLedger === 'number' &&
+        ctx.currentLedger > ctx.lastIndexedLedger
+      ) {
+        const diff = ctx.currentLedger - ctx.lastIndexedLedger;
+        const totalSeconds = diff * 5;
+        const minutes = Math.floor(totalSeconds / 60);
+        const seconds = totalSeconds % 60;
+        const delayStr = minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`;
+        parts.push(`About ${delayStr} behind`);
+      }
+      const details = parts.length > 0 ? parts.join('. ') + '.' : undefined;
       return {
         type,
         title: 'Indexer is catching up',
         message:
           'The indexer is currently behind. Results may be incomplete or delayed.',
-        details: `Last indexed: ${ctx.lastIndexedLedger || 'unknown'}. Current ledger: ${ctx.currentLedger || 'unknown'}.`,
+        details,
         actionText: 'Refresh in a moment',
         retryable: true,
       };
+    }
 
     case ErrorType.UNKNOWN:
     default:
