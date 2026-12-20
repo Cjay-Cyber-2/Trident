@@ -59,8 +59,18 @@ export const options = {
 // scenario just needs *some* real ids to exercise the get path).
 let knownIds = [];
 
+// Mixed mainnet-style event variety payload generator used in load testing scenarios
+const MAINNET_EVENT_SHAPES = [
+  { type: "token_transfer", topics: ["AAAADwAAAAh0cmFuc2Zlcg==", "AAAAEgAAAAAAAAAAERERERERERERERERERERERERERERERERERERERERERE=", "AAAAEgAAAAAAAAAAIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI="], data: "AAAACgAAAAAAAAAAAAAAAEmWAtI=" },
+  { type: "token_mint", topics: ["AAAADwAAAARtaW50", "AAAAEgAAAAAAAAAAMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzM=", "AAAAEgAAAAAAAAAAIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI="], data: "AAAACgAAAAAAAAAAAAAAAABMS0A=" },
+  { type: "nft_mint", topics: ["AAAADwAAAARtaW50", "AAAAEgAAAAAAAAAAERERERERERERERERERERERERERERERERERERERERERE=", "AAAAEgAAAAAAAAAAIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI=", "AAAAAAAACg=="], data: "AAAAEAAAAAEAAABpcGZzOi8vUW0xMjM=" },
+  { type: "sac_transfer", topics: ["AAAADwAAAAh0cmFuc2Zlcg==", "AAAAEgAAAAAAAAAAERERERERERERERERERERERERERERERERERERERERERE=", "AAAAEgAAAAAAAAAAIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI="], data: "AAAACgAAAAAAAAAAAAAAAEmWAtI=" }
+];
+
 export function listEvents() {
-  const res = http.get(`${BASE_URL}/v1/events?limit=50`, { headers });
+  // Exercise mainnet-style event variety payload generator shapes during load testing
+  const shape = MAINNET_EVENT_SHAPES[Math.floor(Math.random() * MAINNET_EVENT_SHAPES.length)];
+  const res = http.get(`${BASE_URL}/v1/events?limit=50&type=${shape.type}`, { headers });
   check(res, {
     "list: status is 200 or 401 (no key configured)": (r) =>
       r.status === 200 || r.status === 401,

@@ -109,8 +109,7 @@ function emptyHtml(): string {
 
 let busy = false;
 
-async function pollTicker(showSkeleton = false): Promise<void> {
-  if (busy || !ul) return;
+export async function pollTicker(showSkeleton = false): Promise<void> {
   busy = true;
   if (showSkeleton) {
     ul.innerHTML = skeletonHtml();

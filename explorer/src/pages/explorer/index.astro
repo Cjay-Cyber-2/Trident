@@ -141,7 +141,7 @@ try {
 </Base>
 
 <script>
-  import { pollWhileVisible } from '../../lib/poll';
+  import '../../lib/ticker';
 
   // Enhance search form: navigate to path-based URL
   const form = document.getElementById('search-form') as HTMLFormElement | null;
@@ -158,45 +158,5 @@ try {
     });
   }
 
-  // Live ticker polling
-  const network =
-    new URLSearchParams(window.location.search).get('network') ?? 'testnet';
 
-  function renderEvent(e: {
-    contract_id: string;
-    topics: string[];
-    event_type: string;
-    ledger_sequence: number;
-    ledger_timestamp: string;
-    id: string;
-  }): string {
-    const trunc = (s: string) =>
-      s.length > 18 ? `${s.slice(0, 8)}...${s.slice(-6)}` : s;
-    return `
-      <li class="flex items-center gap-4 bg-gray-900 rounded-lg px-4 py-2.5 text-sm hover:bg-gray-800 transition-colors">
-        <a href="/contract/${e.contract_id}?network=${network}"
-           class="font-mono text-indigo-400 hover:text-indigo-300 truncate shrink-0 w-36"
-           title="${e.contract_id}">${trunc(e.contract_id)}</a>
-        <span class="text-gray-300 truncate flex-1">${e.topics[0] ?? e.event_type}</span>
-        <span class="text-gray-500 text-xs shrink-0 hidden sm:block">&nbsp;</span>
-        <a href="/contract/${e.contract_id}/event/${e.id}?network=${network}"
-           class="text-xs text-gray-500 hover:text-white shrink-0">#${e.ledger_sequence}</a>
-      </li>`;
-  }
-
-  async function pollTicker() {
-    try {
-      const res = await fetch(`/api/recent-events.json?network=${network}`);
-      if (!res.ok) return;
-      const events: Parameters<typeof renderEvent>[0][] = await res.json();
-      const ul = document.getElementById('event-ticker');
-      if (ul && events.length) {
-        ul.innerHTML = events.map(renderEvent).join('');
-      }
-    } catch {
-      // silent
-    }
-  }
-
-  pollWhileVisible(() => void pollTicker(), 5000);
 </script>
